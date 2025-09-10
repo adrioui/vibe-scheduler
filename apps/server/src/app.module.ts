@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TaskModule } from './task/task.module';
+import { SchedulerBootstrapModule } from './scheduler-bootstrap/scheduler-bootstrap.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -24,6 +25,7 @@ import { AppService } from './app.service';
       inject: [ConfigService],
     }),
     TaskModule,
+    SchedulerBootstrapModule,
   ],
   controllers: [AppController],
   providers: [AppService],
