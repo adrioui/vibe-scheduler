@@ -1,0 +1,42 @@
+version: '3.8'
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: insignia_db
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: insignia_scheduler
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  server:
+    build:
+      context: ./apps/server
+      dockerfile: Dockerfile
+    container_name: insignia_server
+    depends_on:
+      - db
+    ports:
+      - "3001:3001"
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/insignia_scheduler
+      - JWT_SECRET=your-super-secret-key
+    restart: on-failure
+
+  client:
+    build:
+      context: ./apps/client
+      dockerfile: Dockerfile # You may need to create a simple Dockerfile for Next.js if the AI didn't
+    container_name: insignia_client
+    ports:
+      - "3000:3000"
+    depends_on:
+      - server
+    restart: always
+
+volumes:
+  postgres_data:
