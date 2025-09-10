@@ -4,12 +4,9 @@ import { Repository } from 'typeorm';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { Task, TaskStatus } from './task.entity';
-import { TaskLog, TaskLogStatus } from './task-log.entity';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
-import { HttpService } from '@nestjs/axios';
-import { firstValueFrom } from 'rxjs';
-import { AxiosError } from 'axios';
+import { QueueService } from '../queue/queue.service';
 
 @Injectable()
 export class TaskService {
@@ -18,23 +15,9 @@ export class TaskService {
   constructor(
     @InjectRepository(Task)
     private readonly taskRepository: Repository<Task>,
-    @InjectRepository(TaskLog)
-    private readonly taskLogRepository: Repository<TaskLog>,
     private schedulerRegistry: SchedulerRegistry,
-    private httpService: HttpService,
-  ) {
-    void this.onModuleInit();
-  }
-
-  async onModuleInit() {
-    // On application start, re-register active cron jobs from the database
-    const activeTasks = await this.taskRepository.find({
-      where: { status: TaskStatus.ACTIVE },
-    });
-    for (const task of activeTasks) {
-      this._addCronJob(task);
-    }
-  }
+    private queueService: QueueService,
+  ) {}
 
   async create(createTaskDto: CreateTaskDto): Promise<Task> {
     const task = this.taskRepository.create(createTaskDto);
@@ -59,50 +42,53 @@ export class TaskService {
   }
 
   async update(id: string, updateTaskDto: UpdateTaskDto): Promise<Task> {
-    const existingTask = await this.findOne(id);
-
-    // Remove existing cron job if schedule or status changes
-    if (
-      existingTask.schedule !== updateTaskDto.schedule ||
-      existingTask.status !== updateTaskDto.status
-    ) {
-      this._removeCronJob(id);
-    }
-
-    const updatedTask = await this.taskRepository.preload({
-      id,
-      ...updateTaskDto,
-    });
-
-    if (!updatedTask) {
+    const existingTask = await this.taskRepository.findOne({ where: { id } });
+    if (!existingTask) {
       throw new NotFoundException(`Task with ID "${id}" not found`);
     }
 
-    const savedTask = await this.taskRepository.save(updatedTask);
-
-    // Add new cron job if status is active
-    if (savedTask.status === TaskStatus.ACTIVE) {
-      this._addCronJob(savedTask);
+    const task = await this.taskRepository.preload({
+      id,
+      ...updateTaskDto,
+    });
+    if (!task) {
+      throw new NotFoundException(`Task with ID "${id}" not found`);
     }
-    return savedTask;
+
+    // If schedule or status changes, update cron job
+    if (existingTask.schedule !== task.schedule || existingTask.status !== task.status) {
+      // Delete existing cron job if it exists
+      if (this.schedulerRegistry.doesExist('cron', existingTask.id)) {
+        this.schedulerRegistry.deleteCronJob(existingTask.id);
+      }
+
+      // Add new cron job if task is active
+      if (task.status === TaskStatus.ACTIVE) {
+        const job = new CronJob(task.schedule, async () => { // Made async
+          this.logger.debug(`Enqueuing task "${task.name}" (ID: ${task.id}) from update method`);
+          try {
+            await this.queueService.enqueueExecution(task.id, task.maxRetry); // Await the call
+          } catch (error) {
+            this.logger.error(`Failed to enqueue task ${task.id} from update method: ${error.message}`);
+          }
+        });
+        this.schedulerRegistry.addCronJob(task.id, job);
+        job.start();
+      }
+    }
+
+    return this.taskRepository.save(task);
   }
 
   async remove(id: string): Promise<void> {
-    await this.findOne(id);
-    this._removeCronJob(id); // Always try to remove the cron job
-
     const result = await this.taskRepository.delete(id);
     if (result.affected === 0) {
       throw new NotFoundException(`Task with ID "${id}" not found`);
     }
-  }
-
-  async findLogs(taskId: string): Promise<TaskLog[]> {
-    const task = await this.taskRepository.findOne({ where: { id: taskId } });
-    if (!task) {
-      throw new NotFoundException(`Task with ID "${taskId}" not found`);
+    // Delete cron job if it exists
+    if (this.schedulerRegistry.doesExist('cron', id)) {
+      this.schedulerRegistry.deleteCronJob(id);
     }
-    return this.taskLogRepository.find({ where: { task } });
   }
 
   private _addCronJob(task: Task) {
@@ -114,9 +100,13 @@ export class TaskService {
       this._removeCronJob(task.id);
     }
 
-    const job = new CronJob(task.schedule, async () => {
-      this.logger.debug(`Executing task "${task.name}" (ID: ${task.id})`);
-      await this._executeTask(task.id);
+    const job = new CronJob(task.schedule, async () => { // Made async
+      this.logger.debug(`Enqueuing task "${task.name}" (ID: ${task.id})`);
+      try {
+        await this.queueService.enqueueExecution(task.id, task.maxRetry); // Await the call
+      } catch (error) {
+        this.logger.error(`Failed to enqueue task ${task.id}: ${error.message}`);
+      }
     });
 
     this.schedulerRegistry.addCronJob(jobName, job);
@@ -135,65 +125,5 @@ export class TaskService {
       this.logger.warn(`Cron job "${jobName}" not found, cannot remove.`);
     }
   }
-
-  private async _executeTask(taskId: string) {
-    let taskLog: TaskLog | undefined = undefined;
-    try {
-      const task = await this.taskRepository.findOne({ where: { id: taskId } });
-      if (!task || task.status !== TaskStatus.ACTIVE) {
-        this.logger.warn(
-          `Task "${taskId}" not found or not active. Skipping execution.`,
-        );
-        return;
-      }
-
-      this.logger.debug(
-        `Sending POST request to ${task.webhookUrl} for task "${task.name}"`,
-      );
-
-      const response = await firstValueFrom(
-        this.httpService.post(task.webhookUrl, task.payload),
-      );
-
-      taskLog = this.taskLogRepository.create({
-        task,
-        executionTime: new Date(),
-        status: TaskLogStatus.SUCCESS,
-        message: `Webhook call successful. Status: ${response.status}`,
-      });
-      this.logger.log(
-        `Task "${task.name}" (ID: ${task.id}) executed successfully.`,
-      );
-    } catch (error) {
-      let errorMessage: string;
-      let errorStack: string | undefined;
-
-      if (error instanceof AxiosError) {
-        errorMessage =
-          (error.response?.data as { message?: string })?.message ||
-          error.message;
-        errorStack = error.stack;
-      } else if (error instanceof Error) {
-        errorMessage = error.message;
-        errorStack = error.stack;
-      } else {
-        errorMessage = String(error);
-      }
-
-      this.logger.error(
-        `Error executing task "${taskId}": ${errorMessage}`,
-        errorStack,
-      );
-      taskLog = this.taskLogRepository.create({
-        task: { id: taskId } as Task, // Cast to Task to satisfy relation, actual task might not be found
-        executionTime: new Date(),
-        status: TaskLogStatus.FAILURE,
-        message: `Webhook call failed: ${errorMessage}`,
-      });
-    } finally {
-      if (taskLog) {
-        await this.taskLogRepository.save(taskLog);
-      }
-    }
-  }
 }
+

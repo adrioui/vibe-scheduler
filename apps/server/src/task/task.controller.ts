@@ -47,9 +47,4 @@ export class TaskController {
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.taskService.remove(id);
   }
-
-  @Get(':id/logs')
-  findLogs(@Param('id', ParseUUIDPipe) id: string) {
-    return this.taskService.findLogs(id);
-  }
 }
