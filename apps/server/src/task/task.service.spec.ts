@@ -1,158 +1,153 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { NotFoundException } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { Repository, DeleteResult } from 'typeorm';
 import { TaskService } from './task.service';
-import { Task, TaskStatus } from './task.entity'; // Import TaskStatus
-import { TaskLog } from './task-log.entity';
-import { CronJob } from 'cron'; // Import CronJob
+import { Task, TaskStatus } from './task.entity';
+import { QueueService } from '../queue/queue.service';
+import { CronJob } from 'cron';
 
-// Mock the 'cron' module
-jest.mock('cron', () => ({
-  CronJob: jest.fn().mockImplementation(() => ({
-    start: jest.fn(),
-    stop: jest.fn(),
-  })),
-}));
+jest.mock('cron', () => {
+  return {
+    CronJob: jest.fn().mockImplementation((cronTime, onTick) => {
+      return {
+        start: jest.fn(),
+        stop: jest.fn(),
+        cronTime,
+        onTick,
+      };
+    }),
+  };
+});
 
 describe('TaskService', () => {
   let service: TaskService;
-  let taskRepository: Partial<Record<keyof Repository<Task>, jest.Mock>>;
-  let taskLogRepository: Partial<Record<keyof Repository<TaskLog>, jest.Mock>>;
-  let schedulerRegistry: Partial<Record<keyof SchedulerRegistry, jest.Mock>>;
+  let taskRepository: jest.Mocked<Repository<Task>>;
+  let schedulerRegistry: jest.Mocked<SchedulerRegistry>;
+  let queueService: jest.Mocked<QueueService>;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     taskRepository = {
-      create: jest.fn((x) => x),
-      save: jest.fn((x) => x),
-      find: jest.fn(() => []),
-      findOne: jest.fn(() => undefined),
-    };
-    taskLogRepository = {
-      create: jest.fn((x) => x),
-      save: jest.fn((x) => x),
-      find: jest.fn(() => []),
-    };
+      create: jest.fn(),
+      save: jest.fn(),
+      find: jest.fn(),
+      findOne: jest.fn(),
+      preload: jest.fn(),
+      delete: jest.fn(),
+    } as any;
+
     schedulerRegistry = {
       addCronJob: jest.fn(),
-    };
+      deleteCronJob: jest.fn(),
+      doesExist: jest.fn(),
+    } as any;
 
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        TaskService,
-        {
-          provide: getRepositoryToken(Task),
-          useValue: taskRepository,
-        },
-        {
-          provide: getRepositoryToken(TaskLog),
-          useValue: taskLogRepository,
-        },
-        {
-          provide: SchedulerRegistry,
-          useValue: schedulerRegistry,
-        },
-      ],
-    }).compile();
+    queueService = {
+      enqueueExecution: jest.fn(),
+    } as any;
 
-    service = module.get<TaskService>(TaskService);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+    service = new TaskService(taskRepository, schedulerRegistry, queueService);
   });
 
   describe('create', () => {
-    it('should call repository.save with the correct data', async () => {
-      const createTaskDto = {
-        name: 'Test Task',
-        schedule: '* * * * *',
-        webhookUrl: 'http://example.com',
-        status: TaskStatus.PAUSED,
-      };
-      const expectedTask = { id: '1', ...createTaskDto };
-      taskRepository.save.mockResolvedValue(expectedTask);
+    it('should save and add cron job if task is ACTIVE', async () => {
+      const dto = { name: 'Active', schedule: '* * * * *', status: TaskStatus.ACTIVE };
+      const savedTask = { id: '1', ...dto } as Task;
 
-      const result = await service.create(createTaskDto);
+      taskRepository.create.mockReturnValue(dto as any);
+      taskRepository.save.mockResolvedValue(savedTask);
 
-      expect(taskRepository.create).toHaveBeenCalledWith(createTaskDto);
-      expect(taskRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining(createTaskDto),
-      );
-      expect(result).toEqual(expectedTask);
+      const result = await service.create(dto as any);
+
+      expect(taskRepository.create).toHaveBeenCalledWith(dto);
+      expect(taskRepository.save).toHaveBeenCalledWith(dto);
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalled();
+      expect(result).toBe(savedTask);
     });
 
-    it('should call schedulerRegistry.addCronJob if the task is active', async () => {
-      const createTaskDto = {
-        name: 'Active Task',
-        schedule: '* * * * *',
-        webhookUrl: 'http://example.com',
-        status: TaskStatus.ACTIVE,
-      };
-      const expectedTask = { id: '1', ...createTaskDto };
-      taskRepository.save.mockResolvedValue(expectedTask);
+    it('should save without adding cron job if task is PAUSED', async () => {
+      const dto = { name: 'Paused', schedule: '* * * * *', status: TaskStatus.PAUSED };
+      const savedTask = { id: '2', ...dto } as Task;
 
-      await service.create(createTaskDto);
+      taskRepository.create.mockReturnValue(dto as any);
+      taskRepository.save.mockResolvedValue(savedTask);
 
-      expect(schedulerRegistry.addCronJob).toHaveBeenCalledWith(
-        expectedTask.id,
-        expect.any(CronJob),
-      );
-      expect(CronJob).toHaveBeenCalledWith(
-        expectedTask.schedule,
-        expect.any(Function),
-      );
-    });
-
-    it('should NOT call schedulerRegistry.addCronJob if the task is paused', async () => {
-      const createTaskDto = {
-        name: 'Paused Task',
-        schedule: '* * * * *',
-        webhookUrl: 'http://example.com',
-        status: TaskStatus.PAUSED,
-      };
-      const expectedTask = { id: '2', ...createTaskDto };
-      taskRepository.save.mockResolvedValue(expectedTask);
-
-      await service.create(createTaskDto);
+      await service.create(dto as any);
 
       expect(schedulerRegistry.addCronJob).not.toHaveBeenCalled();
     });
   });
 
   describe('findAll', () => {
-    it('should call repository.find', async () => {
-      const expectedTasks = [{ id: '1', name: 'Task 1' }];
-      taskRepository.find.mockResolvedValue(expectedTasks);
+    it('should return all tasks', async () => {
+      const tasks = [{ id: '1' }] as Task[];
+      taskRepository.find.mockResolvedValue(tasks);
 
       const result = await service.findAll();
 
       expect(taskRepository.find).toHaveBeenCalled();
-      expect(result).toEqual(expectedTasks);
+      expect(result).toBe(tasks);
     });
   });
 
   describe('findOne', () => {
-    it('should call repository.findOne with the correct id', async () => {
-      const taskId = 'some-id';
-      const expectedTask = { id: taskId, name: 'Task 1' };
-      taskRepository.findOne.mockResolvedValue(expectedTask);
+    it('should return a task if found', async () => {
+      const task = { id: '1' } as Task;
+      taskRepository.findOne.mockResolvedValue(task);
 
-      const result = await service.findOne(taskId);
+      const result = await service.findOne('1');
 
-      expect(taskRepository.findOne).toHaveBeenCalledWith({
-        where: { id: taskId },
-      });
-      expect(result).toEqual(expectedTask);
+      expect(taskRepository.findOne).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(result).toBe(task);
     });
 
-    it('should throw NotFoundException if task is not found', async () => {
-      const taskId = 'non-existent-id';
+    it('should throw NotFoundException if not found', async () => {
       taskRepository.findOne.mockResolvedValue(undefined);
 
-      await expect(service.findOne(taskId)).rejects.toThrowError(
-        `Task with ID "${taskId}" not found`,
-      );
+      await expect(service.findOne('missing')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('update', () => {
+    it('should throw if task not found', async () => {
+      taskRepository.findOne.mockResolvedValue(undefined);
+
+      await expect(service.update('x', {} as any)).rejects.toThrow(NotFoundException);
+    });
+
+    it('should update task and replace cron job if schedule changed', async () => {
+      const existing = { id: '1', schedule: '* * * * *', status: TaskStatus.ACTIVE } as Task;
+      const updated = { ...existing, schedule: '*/5 * * * *' };
+
+      taskRepository.findOne.mockResolvedValue(existing);
+      taskRepository.preload.mockResolvedValue(updated);
+      taskRepository.save.mockResolvedValue(updated);
+
+      schedulerRegistry.doesExist.mockReturnValue(true);
+
+      const result = await service.update('1', { schedule: updated.schedule });
+
+      expect(schedulerRegistry.deleteCronJob).toHaveBeenCalledWith(existing.id);
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalled();
+      expect(result).toBe(updated);
+    });
+  });
+
+  describe('remove', () => {
+    it('should delete task and cron job if exists', async () => {
+      taskRepository.delete.mockResolvedValue({ affected: 1 } as DeleteResult);
+      schedulerRegistry.doesExist.mockReturnValue(true);
+
+      await service.remove('1');
+
+      expect(taskRepository.delete).toHaveBeenCalledWith('1');
+      expect(schedulerRegistry.deleteCronJob).toHaveBeenCalledWith('1');
+    });
+
+    it('should throw if task not found', async () => {
+      taskRepository.delete.mockResolvedValue({ affected: 0 } as DeleteResult);
+
+      await expect(service.remove('missing')).rejects.toThrow(NotFoundException);
     });
   });
 });
+
