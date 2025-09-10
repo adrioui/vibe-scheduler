@@ -23,7 +23,7 @@ export class TaskService {
     private schedulerRegistry: SchedulerRegistry,
     private httpService: HttpService,
   ) {
-    this.onModuleInit();
+    void this.onModuleInit();
   }
 
   async onModuleInit() {
@@ -88,7 +88,7 @@ export class TaskService {
   }
 
   async remove(id: string): Promise<void> {
-    const task = await this.findOne(id);
+    await this.findOne(id);
     this._removeCronJob(id); // Always try to remove the cron job
 
     const result = await this.taskRepository.delete(id);
