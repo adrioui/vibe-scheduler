@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: insignia_scheduler
+      POSTGRES_DB: vibe_scheduler
     ports:
       - "5432:5432"
     volumes:
@@ -39,8 +39,8 @@ services:
 
   server:
     build:
-      context: ./apps/server
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/server/Dockerfile
     container_name: scheduler_server
     depends_on:
       - db
@@ -48,7 +48,11 @@ services:
     ports:
       - "3001:3001"
     environment:
-      - DATABASE_URL=postgresql://user:password@db:5432/scheduler_scheduler
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USERNAME=user
+      - DB_PASSWORD=password
+      - DB_DATABASE=vibe_scheduler
       - JWT_SECRET=your-super-secret-key
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -58,8 +62,8 @@ services:
 
   client:
     build:
-      context: ./apps/client
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/client/Dockerfile
     container_name: scheduler_client
     ports:
       - "3000:3000"

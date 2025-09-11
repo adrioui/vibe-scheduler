@@ -3,19 +3,19 @@
 Status: pending | in_progress | completed
 
 ## Current Project State Analysis
-- **DB Name Mismatch**: docker-compose.yml uses `insignia_scheduler`, SERVER_DATABASE_URL uses `scheduler_scheduler`, .env.example uses `scheduler`
-- **Build Issues**: Client has ESLint errors preventing build (any types, unused vars, unescaped quotes)
+
+
 - **Tests Present**: Server has 3 test files already (task.service.spec.ts, execution.processor.spec.ts, app.controller.spec.ts)
 - **Dependencies**: Good foundation with NestJS, TypeORM, BullMQ, Redis, JWT, validation libraries
-- **Docker**: Server Dockerfile exists but references wrong dist path
+
 
 ## M0 – Infra & Health (pending)
-- [ ] **CRITICAL**: Align DB names across compose (`insignia_scheduler`), env (`DATABASE_URL`), and server config
-- [ ] Fix server Dockerfile dist path (should be `dist/main.js` not `dist/apps/server/main.js`)
-- [ ] Add health endpoints: GET /health, GET /ready
-- [ ] Verify Postgres and Redis connectivity from server
-- [ ] Create client Dockerfile (missing)
-- [ ] Fix client ESLint errors to enable builds
+- [x] **CRITICAL**: Align DB names across compose (`insignia_scheduler`), env (`DATABASE_URL`), and server config
+- [x] Fix server Dockerfile dist path (should be `dist/main.js` not `dist/apps/server/main.js`)
+- [x] Add health endpoints: GET /health, GET /ready
+- [x] Verify Postgres and Redis connectivity from server
+- [x] Create client Dockerfile (missing)
+- [x] Fix client ESLint errors to enable builds
 - [ ] Test `docker-compose up` functionality
 
 ## M1 – Core API & Auth (pending)
@@ -68,11 +68,8 @@ Status: pending | in_progress | completed
 - [ ] Performance monitoring endpoints (optional)
 
 ## Immediate Next Steps (Priority Order)
-1. **Fix DB name alignment** - Critical blocker for any database operations
-2. **Fix client build errors** - Required for docker-compose to work
-3. **Fix server Dockerfile** - Required for containerization
-4. **Add missing client Dockerfile** - Complete docker setup
-5. **Create health endpoints** - Basic infrastructure verification
+
+1. **Create health endpoints** - Basic infrastructure verification
 
 ## Run/Test Commands
 - **Server Development**: `pnpm -C apps/server start:dev`
@@ -83,8 +80,5 @@ Status: pending | in_progress | completed
 - **Full Deploy**: `docker-compose up -d` (needs fixes first)
 
 ## Critical Issues Found
-1. **Database name inconsistency** across config files
-2. **Client build failures** due to TypeScript/ESLint issues
-3. **Server Dockerfile wrong dist path**
-4. **Missing client Dockerfile**
-5. **No x-api-key auth implemented** (JWT exists but project requires API key)
+
+1. **No x-api-key auth implemented** (JWT exists but project requires API key)

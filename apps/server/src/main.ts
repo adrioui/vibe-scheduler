@@ -15,7 +15,11 @@ async function bootstrap() {
   app.useGlobalFilters(new HttpExceptionFilter());
   
   app.enableCors({
-    origin: 'http://localhost:3000', // Allow requests from your Next.js client
+    origin: [
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'http://scheduler_client:3000'
+    ],    
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE', // Allow all common methods
     credentials: true, // Allow cookies to be sent
   });
