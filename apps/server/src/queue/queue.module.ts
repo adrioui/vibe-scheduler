@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { QueueService } from './queue.service';
+import { BackoffService } from './backoff.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Task } from '../task/task.entity';
@@ -15,6 +16,7 @@ import { Redis } from 'ioredis';
   ],
   providers: [
     QueueService,
+    BackoffService,
     {
       provide: 'REDIS_CLIENT',
       useFactory: (configService: ConfigService) => {
@@ -29,6 +31,6 @@ import { Redis } from 'ioredis';
       inject: [ConfigService],
     },
   ],
-  exports: [QueueService],
+  exports: [QueueService, BackoffService],
 })
 export class QueueModule {}
