@@ -103,7 +103,7 @@ These commands help maintain consistency and accelerate development by providing
 
 ## AI Development Log
 
-This section documents key conversations and interactions with the AI (Gemini CLI / Claude Code) during the development of this project, demonstrating its utilization for various tasks.
+This section documents key conversations and interactions with the AI (GPT5 / Claude Code) during the development of this project, demonstrating its utilization for various tasks.
 
 *   **Instance 1: PRD and Brainstorm**: [https://opencode.ai/s/zcDZmGvm](https://opencode.ai/s/zcDZmGvm)
 *   **Instance 2: Infra + Core API & Auth**: [https://opencode.ai/s/y2E0oEGj](https://opencode.ai/s/y2E0oEGj)
