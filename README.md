@@ -101,6 +101,15 @@ This project leverages AI tooling (specifically Claude Code) for various develop
 
 These commands help maintain consistency and accelerate development by providing structured instructions for the AI.
 
+## AI Development Log
+
+This section documents key conversations and interactions with the AI (Gemini CLI / Claude Code) during the development of this project, demonstrating its utilization for various tasks.
+
+*   **Instance 1: PRD and Brainstorm**: [https://opencode.ai/s/zcDZmGvm](https://opencode.ai/s/zcDZmGvm)
+*   **Instance 2: Infra + Core API & Auth**: [https://opencode.ai/s/y2E0oEGj](https://opencode.ai/s/y2E0oEGj)
+*   **Instance 3: Scheduler, Worker, Retry, Logs**: [https://opencode.ai/s/yLabMQic](https://opencode.ai/s/yLabMQic)
+*   **Instance 4: Frontend UI, Metrics, Docs & PR**: [https://opencode.ai/s/6JW5hNSM](https://opencode.ai/s/6JW5hNSM)
+
 ## Project Documentation
 
 *   **Implementation Checklist**: Track the progress of various project milestones and tasks in [docs/implementation-checklist.md](docs/implementation-checklist.md).
