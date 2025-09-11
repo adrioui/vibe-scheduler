@@ -27,10 +27,16 @@ export class TaskLog {
   status: TaskLogStatus;
 
   @Column({ type: 'int', nullable: true })
-  httpStatus: number;
+  httpStatus: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  responseTimeMs: number | null;
 
   @Column({ type: 'jsonb', nullable: true })
   responseBody: any;
+
+  @Column({ type: 'jsonb', nullable: true })
+  payloadSnapshot: any;
 
   @Column({ default: 0 })
   retryCount: number;

@@ -41,6 +41,9 @@ export class Task {
   })
   status: TaskStatus;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  nextRunAt: Date;
+
   @CreateDateColumn()
   createdAt: Date;
 

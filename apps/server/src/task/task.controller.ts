@@ -9,12 +9,14 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import { TaskService } from './task.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { TaskStatus } from './task.entity';
 
-@Controller('tasks')
+@Controller('api/tasks')
 export class TaskController {
   constructor(private readonly taskService: TaskService) {}
 
@@ -25,8 +27,8 @@ export class TaskController {
   }
 
   @Get()
-  findAll() {
-    return this.taskService.findAll();
+  findAll(@Query('status') status?: TaskStatus) {
+    return this.taskService.findAll(status);
   }
 
   @Get(':id')
@@ -46,5 +48,10 @@ export class TaskController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.taskService.remove(id);
+  }
+
+  @Get(':id/logs')
+  getLogs(@Param('id', ParseUUIDPipe) id: string) {
+    return this.taskService.getLogs(id);
   }
 }
